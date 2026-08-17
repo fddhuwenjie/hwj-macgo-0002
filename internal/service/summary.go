@@ -23,6 +23,18 @@ type ScheduleSummary struct {
 	Items []BatchSummaryItem `json:"items"`
 }
 
+// latestTwoConsecutiveFailures 判断批次的最新两次抽检是否均未通过。
+// 抽检记录按时间升序返回，最后一条即为最新抽检记录，因此连续未达标按最新记录判断。
+func latestTwoConsecutiveFailures(inspections []domain.MaturityInspection) bool {
+	n := len(inspections)
+	if n < 2 {
+		return false
+	}
+	last := inspections[n-1]
+	prev := inspections[n-2]
+	return !last.Passed && !prev.Passed
+}
+
 // QueryBatches 查询批次，支持异常和延误过滤
 func (s *BatchService) QueryBatches(anomalyOnly, delayOnly bool) ([]domain.ProcessingBatch, error) {
 	batches, err := s.repo.ListProcessingBatches()
@@ -37,18 +49,11 @@ func (s *BatchService) QueryBatches(anomalyOnly, delayOnly bool) ([]domain.Proce
 		}
 		scheduledEnd := b.ExpectedCompletion.Add(-b.StageExtendBy)
 		delayed := now.After(scheduledEnd)
-		anomaly := false
 		inspections, err := s.repo.ListInspectionsByBatch(b.ID)
 		if err != nil {
 			return nil, err
 		}
-		if len(inspections) >= 2 {
-			last := inspections[len(inspections)-1]
-			prev := inspections[len(inspections)-2]
-			if !last.Passed && !prev.Passed {
-				anomaly = true
-			}
-		}
+		anomaly := latestTwoConsecutiveFailures(inspections)
 		if anomalyOnly && !anomaly {
 			continue
 		}
@@ -85,18 +90,11 @@ func (s *BatchService) GetSummary() (ScheduleSummary, error) {
 		if now.After(scheduledEnd) {
 			delay = now.Sub(scheduledEnd)
 		}
-		anomaly := false
 		inspections, err := s.repo.ListInspectionsByBatch(b.ID)
 		if err != nil {
 			return ScheduleSummary{}, err
 		}
-		if len(inspections) >= 2 {
-			last := inspections[len(inspections)-1]
-			prev := inspections[len(inspections)-2]
-			if !last.Passed && !prev.Passed {
-				anomaly = true
-			}
-		}
+		anomaly := latestTwoConsecutiveFailures(inspections)
 		items = append(items, BatchSummaryItem{
 			BatchID:            b.ID,
 			Variety:            b.Variety,

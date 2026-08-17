@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"sort"
 	"sync"
 
 	"ripening-scheduler/internal/domain"
@@ -168,12 +169,14 @@ func (s *MemoryStore) SaveInspection(i domain.MaturityInspection) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.inspections[i.ProcessingBatchID] = append(
-		[]domain.MaturityInspection{i},
-		s.inspections[i.ProcessingBatchID]...,
+		s.inspections[i.ProcessingBatchID],
+		i,
 	)
 	return nil
 }
 
+// ListInspectionsByBatch 返回某处理批次的全部历史抽检记录，按时间升序排列
+// （最旧在前、最新在后），调用方据此用最后一条作为最新抽检记录判断连续未达标。
 func (s *MemoryStore) ListInspectionsByBatch(batchID string) ([]domain.MaturityInspection, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -181,5 +184,10 @@ func (s *MemoryStore) ListInspectionsByBatch(batchID string) ([]domain.MaturityI
 	// 返回副本，避免外部修改
 	result := make([]domain.MaturityInspection, len(list))
 	copy(result, list)
+	// 按抽检时间升序排序，确保最新抽检记录始终位于切片末尾。
+	// 使用稳定排序，时间相同时保留插入顺序（先记录的在前）。
+	sort.SliceStable(result, func(i, j int) bool {
+		return result[i].InspectedAt.Before(result[j].InspectedAt)
+	})
 	return result, nil
 }
