@@ -143,12 +143,18 @@ func (s *BatchService) CreateProcessingBatch(materialIDs []string, planID, roomI
 		return domain.ProcessingBatch{}, domain.ErrRoomConditionMismatch
 	}
 
-	// 更新原料状态
+	// 更新原料状态：任一失败则回滚已分配原料，避免残留 allocated 状态
+	allocated := make([]domain.MaterialBatch, 0, len(materials))
 	for _, m := range materials {
 		m.Status = domain.MaterialAllocated
 		if err := s.repo.UpdateMaterial(m); err != nil {
+			for _, a := range allocated {
+				a.Status = domain.MaterialAvailable
+				_ = s.repo.UpdateMaterial(a)
+			}
 			return domain.ProcessingBatch{}, err
 		}
+		allocated = append(allocated, m)
 	}
 
 	// 更新库房负载
@@ -176,6 +182,16 @@ func (s *BatchService) CreateProcessingBatch(materialIDs []string, planID, roomI
 		StageExtendBy:      0,
 	}
 	if err := s.repo.SaveProcessingBatch(batch); err != nil {
+		// 保存失败，按相反顺序回滚库房负载与原料状态，确保创建不留任何可见状态
+		room.CurrentLoad -= totalQty
+		if room.CurrentLoad < 0 {
+			room.CurrentLoad = 0
+		}
+		_ = s.repo.UpdateRoom(room)
+		for _, m := range materials {
+			m.Status = domain.MaterialAvailable
+			_ = s.repo.UpdateMaterial(m)
+		}
 		return domain.ProcessingBatch{}, err
 	}
 
