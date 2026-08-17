@@ -220,7 +220,6 @@ func (s *BatchService) AdvanceBatch(batchID string) (domain.ProcessingBatch, err
 	now := s.clock.Now()
 	batch.CurrentStageIndex = nextStage
 	batch.StageStartedAt = now
-	batch.StageExtendBy = 0
 
 	batch.ExpectedCompletion = now.Add(plan.Stages[nextStage].Duration)
 
