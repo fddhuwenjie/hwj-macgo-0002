@@ -49,17 +49,11 @@ func (s *BatchService) QueryBatches(anomalyOnly, delayOnly bool) ([]domain.Proce
 				anomaly = true
 			}
 		}
-		if anomalyOnly && delayOnly {
-			if !anomaly && !delayed {
-				continue
-			}
-		} else {
-			if anomalyOnly && !anomaly {
-				continue
-			}
-			if delayOnly && !delayed {
-				continue
-			}
+		if anomalyOnly && !anomaly {
+			continue
+		}
+		if delayOnly && !delayed {
+			continue
 		}
 		result = append(result, b)
 	}
