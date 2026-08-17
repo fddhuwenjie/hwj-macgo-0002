@@ -40,9 +40,6 @@ func (s *MemoryStore) GetMaterial(id string) (domain.MaterialBatch, error) {
 	if !ok {
 		return domain.MaterialBatch{}, domain.ErrNotFound
 	}
-	if m.Status == domain.MaterialOut {
-		m.Quantity = 0
-	}
 	return m, nil
 }
 
