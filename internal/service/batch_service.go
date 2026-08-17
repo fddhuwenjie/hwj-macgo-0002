@@ -232,12 +232,22 @@ func (s *BatchService) AdvanceBatch(batchID string) (domain.ProcessingBatch, err
 
 // completeBatch 完成批次，释放资源
 func (s *BatchService) completeBatch(batch domain.ProcessingBatch, plan domain.EnvironmentPlan) (domain.ProcessingBatch, error) {
-	// 释放原料为 out
+	// 先读取原料并累计占用，再标记为出库。
+	// GetMaterial 对已出库（out）原料返回 Quantity=0，若先标记出库再累计，
+	// 房间负载将以零值抵消而无法释放，导致完成后库房容量不回收。
+	materials := make([]domain.MaterialBatch, 0, len(batch.MaterialIDs))
+	var total float64
 	for _, mid := range batch.MaterialIDs {
 		m, err := s.repo.GetMaterial(mid)
 		if err != nil {
 			return domain.ProcessingBatch{}, err
 		}
+		total += m.Quantity
+		materials = append(materials, m)
+	}
+
+	// 释放原料为 out
+	for _, m := range materials {
 		m.Status = domain.MaterialOut
 		if err := s.repo.UpdateMaterial(m); err != nil {
 			return domain.ProcessingBatch{}, err
@@ -248,14 +258,6 @@ func (s *BatchService) completeBatch(batch domain.ProcessingBatch, plan domain.E
 	room, err := s.repo.GetRoom(batch.RoomID)
 	if err != nil {
 		return domain.ProcessingBatch{}, err
-	}
-	var total float64
-	for _, mid := range batch.MaterialIDs {
-		m, err := s.repo.GetMaterial(mid)
-		if err != nil {
-			return domain.ProcessingBatch{}, err
-		}
-		total += m.Quantity
 	}
 	room.CurrentLoad -= total
 	if room.CurrentLoad < 0 {
