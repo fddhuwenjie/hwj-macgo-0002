@@ -167,10 +167,7 @@ func (s *MemoryStore) UpdateProcessingBatch(pb domain.ProcessingBatch) error {
 func (s *MemoryStore) SaveInspection(i domain.MaturityInspection) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.inspections[i.ProcessingBatchID] = append(
-		[]domain.MaturityInspection{i},
-		s.inspections[i.ProcessingBatchID]...,
-	)
+	s.inspections[i.ProcessingBatchID] = append(s.inspections[i.ProcessingBatchID], i)
 	return nil
 }
 
