@@ -176,6 +176,12 @@ func (s *BatchService) CreateProcessingBatch(materialIDs []string, planID, roomI
 		StageExtendBy:      0,
 	}
 	if err := s.repo.SaveProcessingBatch(batch); err != nil {
+		for _, m := range materials {
+			m.Status = domain.MaterialAvailable
+			_ = s.repo.UpdateMaterial(m)
+		}
+		room.CurrentLoad -= totalQty
+		_ = s.repo.UpdateRoom(room)
 		return domain.ProcessingBatch{}, err
 	}
 
